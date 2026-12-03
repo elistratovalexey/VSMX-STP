@@ -212,8 +212,7 @@ def split_matrix(m: np.ndarray) -> Tuple[np.ndarray, Optional[np.ndarray]]:
 # ============================================================ запись STEP
 class StepWriter:
     def __init__(self, factory: ShapeFactory, log: Callable[[str], None], colors: bool = True,
-                 schema: str = "AP214IS"):
-        self.progress = progress
+                 schema: str = "AP214IS", progress=None):
         from OCP.TCollection import TCollection_ExtendedString
         from OCP.TDocStd import TDocStd_Document
         from OCP.XCAFApp import XCAFApp_Application
@@ -223,6 +222,7 @@ class StepWriter:
         self.log = log
         self.colors = colors
         self.schema = schema
+        self.progress = progress
         self.app = XCAFApp_Application.GetApplication_s()
         self.doc = TDocStd_Document(TCollection_ExtendedString("MDTV-XCAF"))
         self.app.InitDocument(self.doc)
@@ -292,8 +292,6 @@ class StepWriter:
             proto = self._prototype(p, lin)
             if self.progress is not None:
                 self.progress.step()
-            if proto is None:
-                continue
             if proto is None:
                 continue
             comp = self.st.AddComponent(label, proto, self._loc(rig))
@@ -391,29 +389,3 @@ class StepWriter:
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
-
-def _set(ok):
-    return ok
-
-
-def _push_down_nonrigid(node: SceneNode):
-    """Нежёсткие матрицы узлов (Sy(-1) и т.п.) переносятся вниз — на детали и дочерние узлы."""
-    for ch in node.children:
-        rig, lin = split_matrix(ch.matrix)
-        if lin is not None:
-            ch.matrix = rig
-            for p in ch.parts:
-                p.matrix = lin @ p.matrix
-            for g in ch.children:
-                g.matrix = lin @ g.matrix
-        _push_down_nonrigid(ch)
-
-
-def _relax_tolerance(shape, tmin: float = 1e-4):
-    """Минимальный допуск 1e-4 мм: запись координат с точностью 1e-5 мм не нарушает корректность."""
-    try:
-        from OCP.ShapeFix import ShapeFix_ShapeTolerance
-        ShapeFix_ShapeTolerance().LimitTolerance(shape, tmin, 1e6)
-    except Exception:  # pragma: no cover
-        pass
-    return shape
