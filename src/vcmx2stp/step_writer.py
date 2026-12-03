@@ -213,6 +213,7 @@ def split_matrix(m: np.ndarray) -> Tuple[np.ndarray, Optional[np.ndarray]]:
 class StepWriter:
     def __init__(self, factory: ShapeFactory, log: Callable[[str], None], colors: bool = True,
                  schema: str = "AP214IS"):
+        self.progress = progress
         from OCP.TCollection import TCollection_ExtendedString
         from OCP.TDocStd import TDocStd_Document
         from OCP.XCAFApp import XCAFApp_Application
@@ -289,6 +290,10 @@ class StepWriter:
         for p in node.parts:
             rig, lin = split_matrix(p.matrix)
             proto = self._prototype(p, lin)
+            if self.progress is not None:
+                self.progress.step()
+            if proto is None:
+                continue
             if proto is None:
                 continue
             comp = self.st.AddComponent(label, proto, self._loc(rig))
@@ -312,8 +317,25 @@ class StepWriter:
         self._asm[sig] = label
         return label
 
+    def _count_parts(self, root: SceneNode) -> int:
+        sig: Dict[int, str] = {}
+        seen: set = set()
+        total = 0
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            s = tree_signature(node, sig)
+            if s in seen:
+                continue
+            seen.add(s)
+            total += len(node.parts)
+            stack.extend(node.children)
+        return total
+
     def build(self, root: SceneNode):
         _push_down_nonrigid(root)
+        if self.progress is not None:
+            self.progress.set_total(self._count_parts(root), "деталей")
         lab = self._assembly(root)
         self.st.UpdateAssemblies()
         return lab
@@ -325,14 +347,16 @@ class StepWriter:
         from OCP.STEPCAFControl import STEPCAFControl_Writer
         from OCP.STEPControl import STEPControl_AsIs
 
-        w = STEPCAFControl_Writer()  # создание writer инициализирует параметры Interface_Static
+        if self.progress is not None:
+            self.progress.set_total(2)
+        w = STEPCAFControl_Writer()
         _set(Interface_Static.SetCVal_s("write.step.schema", self.schema))
-        _set(Interface_Static.SetIVal_s("write.surfacecurve.mode", 0))   # без p-кривых — меньше размер
+        _set(Interface_Static.SetIVal_s("write.surfacecurve.mode", 0))
         _set(Interface_Static.SetCVal_s("write.step.unit", "MM"))
         _set(Interface_Static.SetIVal_s("write.step.assembly", 1))
         _set(Interface_Static.SetCVal_s("write.step.product.name", "VCMX2STP"))
         try:
-            _set(Interface_Static.SetIVal_s("write.step.tessellated", 0))  # никаких треугольников (OCCT >= 7.6)
+            _set(Interface_Static.SetIVal_s("write.step.tessellated", 0))
         except Exception:  # pragma: no cover
             pass
         w.SetColorMode(self.colors)
@@ -341,15 +365,23 @@ class StepWriter:
         w.SetPropsMode(False)
         if not w.Transfer(self.doc, STEPControl_AsIs):
             raise RuntimeError("Не удалось передать модель в STEP")
-        # OCCT плохо работает с не-ASCII путями в Windows: пишем во временный файл и переносим
+        if self.progress is not None:
+            self.progress.step()
         fd, tmp = tempfile.mkstemp(suffix=".stp")
         os.close(fd)
         try:
             st = w.Write(tmp)
             if st != IFSelect_RetDone:
                 raise RuntimeError("Ошибка записи STEP")
+            if self.progress is not None:
+                self.progress.step()
             if not os.environ.get("VCMX2STP_NO_COMPACT"):
+                if self.progress is not None:
+                    self.progress.enter("Оптимизация файла")
+                    self.progress.set_total(1)
                 step_compact.compact_file(tmp)
+                if self.progress is not None:
+                    self.progress.step()
             os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
             shutil.move(tmp, path)
             try:
@@ -359,7 +391,6 @@ class StepWriter:
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
-
 
 def _set(ok):
     return ok

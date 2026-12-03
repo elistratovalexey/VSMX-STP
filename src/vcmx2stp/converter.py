@@ -5,6 +5,7 @@ import os
 import time
 from dataclasses import dataclass, field
 from typing import Callable, List, Optional
+from .progress import Progress
 
 from .archive import VcmxArchive
 from .model import BuildOptions, Issue, SceneBuilder, parse_materials
@@ -116,9 +117,20 @@ def convert(src: str, dst: Optional[str] = None, options: Optional[ConvertOption
     quiet_occt()
     opt = options or ConvertOptions()
     dst = dst or default_output(src)
+
+    prog = Progress(log, [
+        ("Чтение и разбор", 5),
+        ("Построение геометрии", 70),
+        ("Запись STEP", 20),
+        ("Оптимизация файла", 5),
+    ])
+    prog.begin()
+
     log(f"Чтение {src}")
     with VcmxArchive(src, opt.search_dirs, log=log) as ar:
         els = parse_bytes(ar.rsc_bytes)
+        prog.set_total(3)
+        prog.step()
         materials = {}
         mdat = ar.root.get("materials.dat")
         if mdat:
@@ -127,25 +139,23 @@ def convert(src: str, dst: Optional[str] = None, options: Optional[ConvertOption
             except Exception:  # pragma: no cover
                 pass
         materials.update({k: v for k, v in parse_materials(els).items() if k not in materials})
+        prog.step()
         name = os.path.splitext(os.path.basename(src))[0]
         sb = SceneBuilder(ar, materials, BuildOptions(opt.include_hidden, opt.include_envelopes), log=log)
         root = sb.build(els, name)
+        prog.step()
         log(f"Компонентов: {sb.stats['components']}, звеньев: {sb.stats['links']}, деталей: {sb.stats['parts']}")
         issues: List[Issue] = []
         errors: List[Issue] = []
         factory = ShapeFactory(ar, log, issues, opt.angle_tol, opt.keep_polylines, errors, opt.surface_fit, opt.fit_tol)
-        writer = StepWriter(factory, log, opt.colors, opt.schema)
+        writer = StepWriter(factory, log, opt.colors, opt.schema, progress=prog)
+        prog.enter("Построение геометрии")
         log("Построение B-rep и структуры сборок...")
         writer.build(root)
+        prog.enter("Запись STEP")
         log(f"Запись STEP: {dst}")
         writer.write(dst)
-        if options.compress:
-            gz_path = dst + ".gz"
-            with open(dst, 'rb') as f_in:
-                with gzip.open(gz_path, 'wb') as f_out:
-                    shutil.copyfileobj(f_in, f_out)
-            os.remove(dst)
-            dst = gz_path
+        prog.finish()
     res = ConvertResult(
         output=dst, ok=True, size_bytes=os.path.getsize(dst), components=sb.stats["components"],
         parts=sb.stats["parts"], prototypes=writer.prototypes, instances=writer.instances,
