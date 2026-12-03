@@ -14,18 +14,19 @@ import gzip
 import shutil
 
 
+
 @dataclass
 class ConvertOptions:
     search_dirs: List[str] = field(default_factory=list)   # папки с исходными .vcmx (eCatalog, My Models ...)
     include_hidden: bool = False
     include_envelopes: bool = False
     colors: bool = True
-    angle_tol: float = 2.0                                   # допуск компланарности, градусы
+    angle_tol: float = 2.0      # Увеличено с 0.5 для укрупнения граней
     keep_polylines: bool = False
     schema: str = "AP214IS"
-    surface_fit: bool = True        # распознавание плоскостей/цилиндров/конусов/сфер/торов — меньше размер
-    fit_tol: float = 0.5            # допуск распознавания, мм
-
+    surface_fit: bool = True    # распознавание плоскостей/цилиндров/конусов/сфер/торов — меньше размер
+    fit_tol: float = 0.5        # Увеличено с 0.1 для упрощения B-сплайнов
+    compress: bool = False      # <--- ДОБАВЛЕННАЯ СТРОКА (сжатие gzip)
 
 @dataclass
 class ConvertResult:
