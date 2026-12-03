@@ -220,7 +220,9 @@ def mesh_to_brep_fit(vertices: np.ndarray, triangles: np.ndarray, tol: float = 0
                         Pp = v[np.unique(f[part].reshape(-1))]
                         
                         # <-- НОВАЯ СТРОКА (с жёстким ограничением сверху):
-                        hp = fit_height_patch(Pp, Nt, tol, W=W, Q=Q, qtol=qt, max_poles=min(24, max(16, int(_PF * len(Pp)))))                    if hp is None:
+                        hp = fit_height_patch(Pp, Nt, tol, W=W, Q=Q, qtol=qt, max_poles=min(24, max(16, int(_PF * len(Pp)))))
+
+                    if hp is None:
                         rest.extend(part.tolist())
                         continue
                     label[part] = nxt
