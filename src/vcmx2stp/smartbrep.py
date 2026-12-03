@@ -218,8 +218,9 @@ def mesh_to_brep_fit(vertices: np.ndarray, triangles: np.ndarray, tol: float = 0
                         Nt = cr / np.maximum(np.linalg.norm(cr, axis=1, keepdims=True), 1e-12)
                         Q, qt = soft_points(v, f, part, tol)
                         Pp = v[np.unique(f[part].reshape(-1))]
-                        hp = fit_height_patch(Pp, Nt, tol, W=W, Q=Q, qtol=qt, max_poles=max(16, int(_PF * len(Pp))))
-                    if hp is None:
+                        
+                        # <-- НОВАЯ СТРОКА (с жёстким ограничением сверху):
+                        hp = fit_height_patch(Pp, Nt, tol, W=W, Q=Q, qtol=qt, max_poles=min(24, max(16, int(_PF * len(Pp)))))                    if hp is None:
                         rest.extend(part.tolist())
                         continue
                     label[part] = nxt
@@ -785,7 +786,7 @@ def _bspline_face(v, f, normals, tris, hp: HeightPatch, loops, lch, make_wire, o
             pts.append(S)
     Q, qt = soft_points(v, f, tris, tol)
     hp2 = fit_height_patch(np.vstack(pts), normals[tris], tol, max_n=24, W=hp.W, Q=Q, qtol=qt,
-                           max_poles=max(16, int(1.2 * _PF * len(pts[0]))))
+                           max_poles=min(20, max(16, int(1.2 * _PF * len(pts[0]))))
     if hp2 is None:
         return _fail("bsp: refit failed")
     hp = hp2
@@ -827,29 +828,29 @@ def _bspline_face(v, f, normals, tris, hp: HeightPatch, loops, lch, make_wire, o
     for ch, _ in info:
         _B.Add(face, make_wire(ch, rev))
     # p-кривые: проекция полюсов 3D B-сплайна ребра на плоскость (u, v) — та же параметризация
-    done = set()
-    for ch, _ in info:
-        for cid, _fwd in ch:
-            if cid in done:
-                continue
-            done.add(cid)
-            c3 = e_curve[cid]
-            if c3 is None:
-                return None
-            pl = _curve_poles(c3)
-            uv = hp.uv(pl)
-            n = len(uv)
-            a2 = TColgp_Array1OfPnt2d(1, n)
-            for i in range(n):
-                a2.SetValue(i + 1, gp_Pnt2d(float(uv[i, 0]), float(uv[i, 1])))
-            nk = c3.NbKnots()
-            K = TColStd_Array1OfReal(1, nk)
-            M = TColStd_Array1OfInteger(1, nk)
-            for i in range(1, nk + 1):
-                K.SetValue(i, c3.Knot(i))
-                M.SetValue(i, c3.Multiplicity(i))
-            c2 = Geom2d_BSplineCurve(a2, K, M, c3.Degree())
-            _B.UpdateEdge(occ_e[cid], c2, face, tol)
+    #done = set()
+    # for ch, _ in info:
+    #    for cid, _fwd in ch:
+    #       if cid in done:
+    #            continue
+    #        done.add(cid)
+    #        c3 = e_curve[cid]
+    #        if c3 is None:
+     #           return None
+     #       pl = _curve_poles(c3)
+    #        uv = hp.uv(pl)
+    #        n = len(uv)
+    #        a2 = TColgp_Array1OfPnt2d(1, n)
+    #        for i in range(n):
+    #           a2.SetValue(i + 1, gp_Pnt2d(float(uv[i, 0]), float(uv[i, 1])))
+    #        nk = c3.NbKnots()
+    #        K = TColStd_Array1OfReal(1, nk)
+    #        M = TColStd_Array1OfInteger(1, nk)
+    #        for i in range(1, nk + 1):
+    #            K.SetValue(i, c3.Knot(i))
+    #            M.SetValue(i, c3.Multiplicity(i))
+    #        c2 = Geom2d_BSplineCurve(a2, K, M, c3.Degree())
+    #        _B.UpdateEdge(occ_e[cid], c2, face, tol)
     sff = ShapeFix_Face(face)
     sff.SetContext(ctx)
     sff.SetPrecision(tol)

@@ -10,6 +10,8 @@ from .archive import VcmxArchive
 from .model import BuildOptions, Issue, SceneBuilder, parse_materials
 from .rsc_parser import parse_bytes
 from .step_writer import ShapeFactory, StepWriter
+import gzip
+import shutil
 
 
 @dataclass
@@ -18,11 +20,11 @@ class ConvertOptions:
     include_hidden: bool = False
     include_envelopes: bool = False
     colors: bool = True
-    angle_tol: float = 0.5                                   # допуск компланарности, градусы
+    angle_tol: float = 2.0                                   # допуск компланарности, градусы
     keep_polylines: bool = False
     schema: str = "AP214IS"
     surface_fit: bool = True        # распознавание плоскостей/цилиндров/конусов/сфер/торов — меньше размер
-    fit_tol: float = 0.1            # допуск распознавания, мм
+    fit_tol: float = 0.5            # допуск распознавания, мм
 
 
 @dataclass
@@ -136,6 +138,13 @@ def convert(src: str, dst: Optional[str] = None, options: Optional[ConvertOption
         writer.build(root)
         log(f"Запись STEP: {dst}")
         writer.write(dst)
+        if options.compress:
+            gz_path = dst + ".gz"
+            with open(dst, 'rb') as f_in:
+                with gzip.open(gz_path, 'wb') as f_out:
+                    shutil.copyfileobj(f_in, f_out)
+            os.remove(dst)
+            dst = gz_path
     res = ConvertResult(
         output=dst, ok=True, size_bytes=os.path.getsize(dst), components=sb.stats["components"],
         parts=sb.stats["parts"], prototypes=writer.prototypes, instances=writer.instances,

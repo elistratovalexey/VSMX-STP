@@ -96,7 +96,9 @@ def compact_text(text: str) -> str:
     for eid, body in ents:
         t = _etype(body)
         if t == "CARTESIAN_POINT":
-            body = _round_numbers(body, 5)
+            body = _round_numbers(body, 4)  # Округление до 0.0001 мм (0.1 микрона)
+        elif t == "DIRECTION":
+            body = _round_numbers(body, 8)  # Направления можно округлять до 8 знаков
         elif t == "DIRECTION":
             body = _round_numbers(body, 10)
         else:
