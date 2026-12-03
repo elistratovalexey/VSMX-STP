@@ -787,8 +787,10 @@ def _bspline_face(v, f, normals, tris, hp: HeightPatch, loops, lch, make_wire, o
                 S[i] = (p.X(), p.Y(), p.Z())
             pts.append(S)
     Q, qt = soft_points(v, f, tris, tol)
-    hp2 = fit_height_patch(np.vstack(pts), normals[tris], tol, max_n=24, W=hp.W, Q=Q, qtol=qt,
-                           max_poles=min(20, max(16, int(1.2 * _PF * len(pts[0]))))
+    hp2 = fit_height_patch(
+        np.vstack(pts), normals[tris], tol, max_n=24, W=hp.W, Q=Q, qtol=qt,
+        max_poles=min(24, max(16, int(1.2 * _PF * len(pts[0]))))
+    )
     if hp2 is None:
         return _fail("bsp: refit failed")
     hp = hp2
