@@ -389,3 +389,27 @@ class StepWriter:
         finally:
             if os.path.exists(tmp):
                 os.remove(tmp)
+
+def _set(ok):
+    return ok
+
+def _push_down_nonrigid(node: SceneNode):
+    """Нежёсткие матрицы узлов (Sy(-1) и т.п.) переносятся вниз — на детали и дочерние узлы."""
+    for ch in node.children:
+        rig, lin = split_matrix(ch.matrix)
+        if lin is not None:
+            ch.matrix = rig
+            for p in ch.parts:
+                p.matrix = lin @ p.matrix
+            for g in ch.children:
+                g.matrix = lin @ g.matrix
+        _push_down_nonrigid(ch)
+
+def _relax_tolerance(shape, tmin: float = 1e-4):
+    """Минимальный допуск 1e-4 мм: запись координат с точностью 1e-5 мм не нарушает корректность."""
+    try:
+        from OCP.ShapeFix import ShapeFix_ShapeTolerance
+        ShapeFix_ShapeTolerance().LimitTolerance(shape, tmin, 1e6)
+    except Exception:  # pragma: no cover
+        pass
+    return shape
